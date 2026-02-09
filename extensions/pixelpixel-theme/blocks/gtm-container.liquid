@@ -1,0 +1,94 @@
+{% comment %}
+  PixelPixel GTM Container Block
+  Injects Google Tag Manager with enhanced dataLayer
+{% endcomment %}
+
+{% if block.settings.enabled and block.settings.container_id != blank %}
+<!-- Google Tag Manager -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+
+  // Consent Mode v2 defaults
+  gtag('consent', 'default', {
+    'ad_storage': 'denied',
+    'ad_user_data': 'denied',
+    'ad_personalization': 'denied',
+    'analytics_storage': 'denied',
+    'wait_for_update': 500
+  });
+
+  // GTM injection
+  (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+  'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+  })(window,document,'script','dataLayer','{{ block.settings.container_id }}');
+
+  // Page data
+  window.dataLayer.push({
+    'event': 'page_data',
+    'page': {
+      'type': '{{ request.page_type }}',
+      'title': '{{ page_title | escape }}',
+      'url': '{{ canonical_url }}'
+    },
+    'shop': {
+      'name': '{{ shop.name | escape }}',
+      'currency': '{{ shop.currency }}'
+    }
+  });
+
+  {% if customer %}
+  window.dataLayer.push({
+    'event': 'user_data',
+    'user': { 'logged_in': true, 'id': '{{ customer.id }}' }
+  });
+  {% endif %}
+
+  {% if template.name == 'product' %}
+  window.dataLayer.push({
+    'event': 'view_item',
+    'ecommerce': {
+      'currency': '{{ shop.currency }}',
+      'value': {{ product.price | divided_by: 100.0 }},
+      'items': [{
+        'item_id': '{{ product.id }}',
+        'item_name': '{{ product.title | escape }}',
+        'price': {{ product.price | divided_by: 100.0 }}
+      }]
+    }
+  });
+  {% endif %}
+
+  // Listen for consent updates
+  window.addEventListener('pixelpixel:consent', function(e) {
+    window.dataLayer.push({ 'event': 'consent_update', 'consent_granted': e.detail.granted });
+  });
+</script>
+<noscript>
+  <iframe src="https://www.googletagmanager.com/ns.html?id={{ block.settings.container_id }}"
+    height="0" width="0" style="display:none;visibility:hidden"></iframe>
+</noscript>
+{% endif %}
+
+{% schema %}
+{
+  "name": "GTM Container",
+  "target": "head",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "enabled",
+      "label": "Enable GTM",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "container_id",
+      "label": "Container ID",
+      "placeholder": "GTM-XXXXXXX"
+    }
+  ]
+}
+{% endschema %}

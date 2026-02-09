@@ -1,0 +1,58 @@
+name = "pixelpixel-pixel"
+type = "web_pixel_extension"
+uid = "461f05b1-b965-1c52-ec2a-95e4b0a84b1d7655c66f"
+
+runtime_context = "strict"
+
+[settings]
+type = "object"
+
+[settings.fields.ga4_measurement_id]
+name = "GA4 Measurement ID"
+description = "Your Google Analytics 4 Measurement ID (G-XXXXXXXXXX)"
+type = "single_line_text_field"
+
+[settings.fields.ga4_enabled]
+name = "Enable GA4 (true/false)"
+description = "Set to 'true' to enable GA4 tracking"
+type = "single_line_text_field"
+
+[settings.fields.meta_pixel_id]
+name = "Meta Pixel ID"
+description = "Your Facebook/Meta Pixel ID"
+type = "single_line_text_field"
+
+[settings.fields.meta_enabled]
+name = "Enable Meta (true/false)"
+description = "Set to 'true' to enable Meta Pixel tracking"
+type = "single_line_text_field"
+
+[settings.fields.tiktok_pixel_id]
+name = "TikTok Pixel ID"
+description = "Your TikTok Pixel ID"
+type = "single_line_text_field"
+
+[settings.fields.tiktok_enabled]
+name = "Enable TikTok (true/false)"
+description = "Set to 'true' to enable TikTok Pixel tracking"
+type = "single_line_text_field"
+
+[settings.fields.pinterest_tag_id]
+name = "Pinterest Tag ID"
+description = "Your Pinterest Tag ID"
+type = "single_line_text_field"
+
+[settings.fields.pinterest_enabled]
+name = "Enable Pinterest (true/false)"
+description = "Set to 'true' to enable Pinterest Tag tracking"
+type = "single_line_text_field"
+
+[settings.fields.bing_uet_tag_id]
+name = "Bing UET Tag ID"
+description = "Your Bing UET Tag ID"
+type = "single_line_text_field"
+
+[settings.fields.bing_enabled]
+name = "Enable Bing (true/false)"
+description = "Set to 'true' to enable Bing UET tracking"
+type = "single_line_text_field"
