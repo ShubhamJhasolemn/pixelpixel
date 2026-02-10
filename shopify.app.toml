@@ -2,12 +2,11 @@
 
 client_id = "4fbbf9e4d401fc4eb1476d0c8388bf7b"
 name = "Pixel Pixel"
-application_url = "https://pixelpixel-app.onrender.com"
+application_url = "https://pixelpixel-shopify-app.vercel.app"
 embedded = true
 
 [build]
 automatically_update_urls_on_dev = true
-include_config_on_deploy = true
 
 [access_scopes]
 scopes = "read_orders,write_orders,read_products,read_customers,write_metaobjects,read_metaobjects"
@@ -24,4 +23,4 @@ topics = ["app/scopes_update"]
 uri = "/webhooks/app/scopes_update"
 
 [auth]
-redirect_urls = ["https://pixelpixel-app.onrender.com/auth/callback"]
+redirect_urls = ["https://pixelpixel-shopify-app.vercel.app/auth/callback"]
