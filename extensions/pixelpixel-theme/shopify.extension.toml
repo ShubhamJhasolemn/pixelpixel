@@ -1,3 +1,10 @@
 name = "pixelpixel-theme"
-type = "theme"
 uid = "1bc2a431-5d00-a3db-f38c-8603f12536995ff2629d"
+type = "theme"
+
+[settings]
+# App embed block - single block that handles everything
+[[settings.blocks]]
+type = "app-embed"
+name = "PixelPixel"
+target = "body"

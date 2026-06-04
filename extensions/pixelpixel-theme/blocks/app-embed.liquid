@@ -1,0 +1,480 @@
+{% comment %}
+  PixelPixel App Embed Block
+
+  This block handles:
+  1. Consent Mode v2 initialization (before any tracking)
+  2. GDPR/CCPA consent banner UI
+  3. Custom event click tracking
+
+  Configuration is fetched from the app proxy endpoint.
+{% endcomment %}
+
+<script>
+(function() {
+  'use strict';
+
+  // ============================================
+  // Configuration
+  // ============================================
+  const APP_PROXY_BASE = '/apps/pixelpixel';
+  const CONSENT_STORAGE_KEY = 'pixelpixel_consent';
+  const DEBUG = false;
+
+  function log(...args) {
+    if (DEBUG) console.log('[PixelPixel]', ...args);
+  }
+
+  // ============================================
+  // Consent Mode v2 - Initialize FIRST (before any tracking)
+  // ============================================
+  function initConsentMode(defaultConsent) {
+    // Google Consent Mode v2
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+
+    // Get stored consent or use default
+    const storedConsent = localStorage.getItem(CONSENT_STORAGE_KEY);
+    const consentGranted = storedConsent === 'granted';
+    const consentDenied = storedConsent === 'denied';
+
+    // If no stored consent, use the default from config
+    const isGranted = storedConsent ? consentGranted : (defaultConsent === 'granted');
+    const consentState = isGranted ? 'granted' : 'denied';
+
+    // Set default consent state
+    gtag('consent', 'default', {
+      'ad_storage': consentState,
+      'ad_user_data': consentState,
+      'ad_personalization': consentState,
+      'analytics_storage': consentState,
+      'functionality_storage': 'granted',
+      'personalization_storage': consentState,
+      'security_storage': 'granted',
+      'wait_for_update': 500
+    });
+
+    log('Consent Mode initialized:', consentState);
+    return { isGranted, hasStoredConsent: !!storedConsent };
+  }
+
+  // Update consent after user action
+  function updateConsent(granted) {
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+
+    const consentState = granted ? 'granted' : 'denied';
+
+    gtag('consent', 'update', {
+      'ad_storage': consentState,
+      'ad_user_data': consentState,
+      'ad_personalization': consentState,
+      'analytics_storage': consentState,
+      'personalization_storage': consentState
+    });
+
+    // Store consent preference
+    localStorage.setItem(CONSENT_STORAGE_KEY, consentState);
+    log('Consent updated:', consentState);
+
+    // Dispatch custom event for other scripts to listen to
+    window.dispatchEvent(new CustomEvent('pixelpixel:consent', {
+      detail: { granted, consentState }
+    }));
+  }
+
+  // ============================================
+  // Consent Banner
+  // ============================================
+  function createConsentBanner(config) {
+    const banner = document.createElement('div');
+    banner.id = 'pixelpixel-consent-banner';
+    banner.setAttribute('role', 'dialog');
+    banner.setAttribute('aria-labelledby', 'consent-title');
+    banner.setAttribute('aria-describedby', 'consent-description');
+
+    const position = config.banner_position || 'bottom';
+    const isTop = position === 'top';
+
+    banner.innerHTML = `
+      <div class="pp-consent-content">
+        <p id="consent-description" class="pp-consent-text">
+          ${escapeHtml(config.banner_text || 'We use cookies to enhance your experience and analyze our traffic.')}
+        </p>
+        <div class="pp-consent-buttons">
+          <button type="button" class="pp-consent-btn pp-consent-decline" id="pp-decline">
+            ${escapeHtml(config.decline_button_text || 'Decline')}
+          </button>
+          <button type="button" class="pp-consent-btn pp-consent-accept" id="pp-accept">
+            ${escapeHtml(config.accept_button_text || 'Accept')}
+          </button>
+        </div>
+      </div>
+    `;
+
+    // Inline styles for isolation from theme CSS
+    const style = document.createElement('style');
+    style.textContent = `
+      #pixelpixel-consent-banner {
+        position: fixed;
+        ${isTop ? 'top: 0;' : 'bottom: 0;'}
+        left: 0;
+        right: 0;
+        background: #1a1a1a;
+        color: #ffffff;
+        padding: 16px 20px;
+        z-index: 999999;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+        box-shadow: 0 ${isTop ? '2px' : '-2px'} 10px rgba(0,0,0,0.3);
+        animation: pp-slide-in 0.3s ease-out;
+      }
+      @keyframes pp-slide-in {
+        from {
+          transform: translateY(${isTop ? '-100%' : '100%'});
+          opacity: 0;
+        }
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+      #pixelpixel-consent-banner.pp-hiding {
+        animation: pp-slide-out 0.3s ease-in forwards;
+      }
+      @keyframes pp-slide-out {
+        to {
+          transform: translateY(${isTop ? '-100%' : '100%'});
+          opacity: 0;
+        }
+      }
+      .pp-consent-content {
+        max-width: 1200px;
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .pp-consent-text {
+        flex: 1;
+        min-width: 280px;
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.5;
+        color: #e0e0e0;
+      }
+      .pp-consent-buttons {
+        display: flex;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .pp-consent-btn {
+        padding: 10px 24px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        font-family: inherit;
+      }
+      .pp-consent-accept {
+        background: #2563eb;
+        color: #ffffff;
+      }
+      .pp-consent-accept:hover {
+        background: #1d4ed8;
+      }
+      .pp-consent-decline {
+        background: transparent;
+        color: #e0e0e0;
+        border: 1px solid #404040;
+      }
+      .pp-consent-decline:hover {
+        background: #2a2a2a;
+        border-color: #505050;
+      }
+      @media (max-width: 600px) {
+        #pixelpixel-consent-banner {
+          padding: 14px 16px;
+        }
+        .pp-consent-content {
+          flex-direction: column;
+          text-align: center;
+        }
+        .pp-consent-text {
+          min-width: auto;
+        }
+        .pp-consent-buttons {
+          width: 100%;
+          justify-content: center;
+        }
+        .pp-consent-btn {
+          flex: 1;
+          max-width: 150px;
+        }
+      }
+    `;
+
+    document.head.appendChild(style);
+    document.body.appendChild(banner);
+
+    // Event handlers
+    document.getElementById('pp-accept').addEventListener('click', function() {
+      updateConsent(true);
+      hideBanner(banner);
+    });
+
+    document.getElementById('pp-decline').addEventListener('click', function() {
+      updateConsent(false);
+      hideBanner(banner);
+    });
+
+    log('Consent banner displayed');
+  }
+
+  function hideBanner(banner) {
+    banner.classList.add('pp-hiding');
+    setTimeout(function() {
+      banner.remove();
+    }, 300);
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // ============================================
+  // Custom Event Click Tracking
+  // ============================================
+  function setupCustomEvents(events) {
+    if (!events || !events.length) {
+      log('No custom events configured');
+      return;
+    }
+
+    log('Setting up custom events:', events.length);
+
+    events.forEach(function(event) {
+      if (!event.enabled) return;
+
+      switch (event.trigger_type) {
+        case 'click':
+          setupClickEvent(event);
+          break;
+        case 'scroll':
+          setupScrollEvent(event);
+          break;
+        case 'time':
+          setupTimeEvent(event);
+          break;
+        case 'visibility':
+          setupVisibilityEvent(event);
+          break;
+        default:
+          log('Unknown trigger type:', event.trigger_type);
+      }
+    });
+  }
+
+  function setupClickEvent(event) {
+    if (!event.css_selector) {
+      log('Click event missing CSS selector:', event.name);
+      return;
+    }
+
+    document.addEventListener('click', function(e) {
+      const target = e.target.closest(event.css_selector);
+      if (target) {
+        fireCustomEvent(event, {
+          element: target.tagName,
+          text: target.textContent?.trim().substring(0, 100),
+          href: target.href || null
+        });
+      }
+    }, { passive: true });
+
+    log('Click event registered:', event.name, event.css_selector);
+  }
+
+  function setupScrollEvent(event) {
+    const threshold = event.scroll_percentage || 50;
+    let fired = false;
+
+    window.addEventListener('scroll', function() {
+      if (fired) return;
+
+      const scrollPercent = (window.scrollY / (document.documentElement.scrollHeight - window.innerHeight)) * 100;
+
+      if (scrollPercent >= threshold) {
+        fired = true;
+        fireCustomEvent(event, { scroll_percentage: Math.round(scrollPercent) });
+      }
+    }, { passive: true });
+
+    log('Scroll event registered:', event.name, threshold + '%');
+  }
+
+  function setupTimeEvent(event) {
+    const delay = (event.time_delay_seconds || 30) * 1000;
+
+    setTimeout(function() {
+      fireCustomEvent(event, { time_on_page: delay / 1000 });
+    }, delay);
+
+    log('Time event registered:', event.name, delay / 1000 + 's');
+  }
+
+  function setupVisibilityEvent(event) {
+    if (!event.css_selector) {
+      log('Visibility event missing CSS selector:', event.name);
+      return;
+    }
+
+    const observer = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (entry.isIntersecting) {
+          fireCustomEvent(event, {
+            element: entry.target.tagName,
+            visible: true
+          });
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.5 });
+
+    // Observe matching elements
+    document.querySelectorAll(event.css_selector).forEach(function(el) {
+      observer.observe(el);
+    });
+
+    log('Visibility event registered:', event.name, event.css_selector);
+  }
+
+  function fireCustomEvent(event, context) {
+    const eventId = generateEventId();
+    const eventData = {
+      event_name: event.event_name || event.name,
+      event_id: eventId,
+      platforms: event.platforms || [],
+      custom_data: context,
+      timestamp: new Date().toISOString()
+    };
+
+    log('Firing custom event:', eventData);
+
+    // Fire to dataLayer for GTM/GA4
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+      event: eventData.event_name,
+      event_id: eventId,
+      custom_data: context
+    });
+
+    // Fire platform-specific tracking
+    if (event.platforms?.includes('meta') && typeof fbq === 'function') {
+      fbq('trackCustom', eventData.event_name, context, { eventID: eventId });
+    }
+
+    if (event.platforms?.includes('tiktok') && typeof ttq === 'object') {
+      ttq.track(eventData.event_name, context, { event_id: eventId });
+    }
+
+    if (event.platforms?.includes('pinterest') && typeof pintrk === 'function') {
+      pintrk('track', eventData.event_name, context);
+    }
+
+    // Dispatch custom event for other integrations
+    window.dispatchEvent(new CustomEvent('pixelpixel:custom_event', { detail: eventData }));
+  }
+
+  function generateEventId() {
+    return Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 9);
+  }
+
+  // ============================================
+  // Main Initialization
+  // ============================================
+  async function init() {
+    try {
+      // Fetch config from app proxy
+      const response = await fetch(APP_PROXY_BASE + '/config.json', {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch config: ' + response.status);
+      }
+
+      const data = await response.json();
+      const consent = data.consent || {};
+      const customEvents = data.customEvents || [];
+
+      log('Config loaded:', { consent, customEventsCount: customEvents.length });
+
+      // 1. Initialize Consent Mode with default state
+      const { isGranted, hasStoredConsent } = initConsentMode(consent.default_consent);
+
+      // 2. Show consent banner if enabled and no stored consent
+      if (consent.banner_enabled && !hasStoredConsent) {
+        // Check geo targeting
+        const shouldShowBanner = await checkGeoTargeting(consent.geo_targeting);
+        if (shouldShowBanner) {
+          createConsentBanner(consent);
+        }
+      }
+
+      // 3. Setup custom event tracking
+      setupCustomEvents(customEvents);
+
+      log('PixelPixel initialized successfully');
+
+    } catch (error) {
+      console.error('[PixelPixel] Initialization error:', error);
+
+      // Fallback: Initialize consent mode with defaults
+      initConsentMode('denied');
+    }
+  }
+
+  // Geo targeting check (simplified - in production you'd want a geo IP service)
+  async function checkGeoTargeting(geoTargeting) {
+    if (!geoTargeting || geoTargeting === 'global') {
+      return true;
+    }
+
+    // For EU/CCPA specific targeting, you would check user's location
+    // This is a simplified implementation
+    if (geoTargeting === 'eu_only') {
+      // Would need a geo IP lookup service in production
+      return true; // Show to everyone for now
+    }
+
+    if (geoTargeting === 'california_only') {
+      // Would need a geo IP lookup service in production
+      return true; // Show to everyone for now
+    }
+
+    return true;
+  }
+
+  // Run initialization when DOM is ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+{% schema %}
+{
+  "name": "PixelPixel",
+  "target": "body",
+  "settings": []
+}
+{% endschema %}

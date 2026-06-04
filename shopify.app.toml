@@ -1,7 +1,8 @@
-# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+# PixelPixel - Multi-Platform Tracking App
+# Learn more: https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "4fbbf9e4d401fc4eb1476d0c8388bf7b"
-name = "Pixel Pixel"
+name = "PixelPixel"
 application_url = "https://pixelpixel-shopify-app.vercel.app"
 embedded = true
 
@@ -9,7 +10,14 @@ embedded = true
 automatically_update_urls_on_dev = true
 
 [access_scopes]
-scopes = "read_orders,write_orders,read_products,read_customers,write_metaobjects,read_metaobjects"
+scopes = "read_orders,write_orders,read_products,read_customers,write_metaobjects,read_metaobjects,write_metaobject_definitions,read_themes,write_pixels,read_customer_events"
+
+[auth]
+redirect_urls = ["https://pixelpixel-shopify-app.vercel.app/auth/callback"]
+
+# ═══════════════════════════════════════════════════════════════
+# WEBHOOKS
+# ═══════════════════════════════════════════════════════════════
 
 [webhooks]
 api_version = "2025-01"
@@ -22,5 +30,216 @@ uri = "/webhooks/app/uninstalled"
 topics = ["app/scopes_update"]
 uri = "/webhooks/app/scopes_update"
 
-[auth]
-redirect_urls = ["https://pixelpixel-shopify-app.vercel.app/auth/callback"]
+# NOTE: These webhooks require "Protected customer data" approval from Shopify
+# Uncomment after approval in Partner Dashboard → API access
+# [[webhooks.subscriptions]]
+# topics = ["orders/paid"]
+# uri = "/webhooks/orders/paid"
+
+# [[webhooks.subscriptions]]
+# topics = ["orders/updated"]
+# uri = "/webhooks/orders/updated"
+
+# [[webhooks.subscriptions]]
+# topics = ["refunds/create"]
+# uri = "/webhooks/refunds/create"
+
+[webhooks.privacy_compliance]
+customer_deletion_url = "/webhooks/customers/redact"
+customer_data_request_url = "/webhooks/customers/data_request"
+shop_deletion_url = "/webhooks/shop/redact"
+
+# ═══════════════════════════════════════════════════════════════
+# APP PROXY - For Theme Extension to fetch config
+# ═══════════════════════════════════════════════════════════════
+
+[app_proxy]
+url = "https://pixelpixel-shopify-app.vercel.app/api/proxy"
+subpath = "pixelpixel"
+prefix = "apps"
+
+# ═══════════════════════════════════════════════════════════════
+# METAOBJECT DEFINITIONS
+# App-owned metaobjects created automatically on install
+# ═══════════════════════════════════════════════════════════════
+
+# Platform Configuration (private - contains API keys)
+[metaobjects.app.pixelpixel_config]
+name = "PixelPixel Config"
+description = "Platform credentials and tracking configuration"
+access.admin = "merchant_read_write"
+access.storefront = "none"
+
+[metaobjects.app.pixelpixel_config.fields.ga4_measurement_id]
+name = "GA4 Measurement ID"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.ga4_api_secret]
+name = "GA4 API Secret"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.ga4_enabled]
+name = "GA4 Enabled"
+type = "boolean"
+
+[metaobjects.app.pixelpixel_config.fields.meta_pixel_id]
+name = "Meta Pixel ID"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.meta_access_token]
+name = "Meta Access Token"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.meta_enabled]
+name = "Meta Enabled"
+type = "boolean"
+
+[metaobjects.app.pixelpixel_config.fields.tiktok_pixel_id]
+name = "TikTok Pixel ID"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.tiktok_access_token]
+name = "TikTok Access Token"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.tiktok_enabled]
+name = "TikTok Enabled"
+type = "boolean"
+
+[metaobjects.app.pixelpixel_config.fields.pinterest_tag_id]
+name = "Pinterest Tag ID"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.pinterest_access_token]
+name = "Pinterest Access Token"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.pinterest_enabled]
+name = "Pinterest Enabled"
+type = "boolean"
+
+[metaobjects.app.pixelpixel_config.fields.bing_uet_tag_id]
+name = "Bing UET Tag ID"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.bing_enabled]
+name = "Bing Enabled"
+type = "boolean"
+
+[metaobjects.app.pixelpixel_config.fields.gtm_container_id]
+name = "GTM Container ID"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_config.fields.gtm_enabled]
+name = "GTM Enabled"
+type = "boolean"
+
+[metaobjects.app.pixelpixel_config.fields.server_side_enabled]
+name = "Server-Side Enabled"
+type = "boolean"
+
+# Event selections per platform (stored as JSON arrays)
+[metaobjects.app.pixelpixel_config.fields.ga4_events]
+name = "GA4 Events"
+type = "json"
+
+[metaobjects.app.pixelpixel_config.fields.meta_events]
+name = "Meta Events"
+type = "json"
+
+[metaobjects.app.pixelpixel_config.fields.tiktok_events]
+name = "TikTok Events"
+type = "json"
+
+[metaobjects.app.pixelpixel_config.fields.pinterest_events]
+name = "Pinterest Events"
+type = "json"
+
+[metaobjects.app.pixelpixel_config.fields.bing_events]
+name = "Bing Events"
+type = "json"
+
+# Consent Banner Configuration (public - needed by theme extension via app proxy)
+[metaobjects.app.pixelpixel_consent]
+name = "PixelPixel Consent"
+description = "Consent banner configuration"
+access.admin = "merchant_read_write"
+access.storefront = "public_read"
+
+[metaobjects.app.pixelpixel_consent.capabilities]
+publishable = true
+
+[metaobjects.app.pixelpixel_consent.fields.banner_enabled]
+name = "Banner Enabled"
+type = "boolean"
+
+[metaobjects.app.pixelpixel_consent.fields.banner_position]
+name = "Banner Position"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_consent.fields.banner_style]
+name = "Banner Style"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_consent.fields.banner_text]
+name = "Banner Text"
+type = "multi_line_text_field"
+
+[metaobjects.app.pixelpixel_consent.fields.accept_button_text]
+name = "Accept Button Text"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_consent.fields.decline_button_text]
+name = "Decline Button Text"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_consent.fields.privacy_policy_url]
+name = "Privacy Policy URL"
+type = "url"
+
+[metaobjects.app.pixelpixel_consent.fields.geo_targeting]
+name = "Geo Targeting"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_consent.fields.default_consent]
+name = "Default Consent"
+type = "single_line_text_field"
+
+# Custom Event Definitions (public - needed by theme extension for click tracking)
+[metaobjects.app.pixelpixel_custom_event]
+name = "PixelPixel Custom Event"
+description = "Custom event definitions for tracking"
+access.admin = "merchant_read_write"
+access.storefront = "public_read"
+
+[metaobjects.app.pixelpixel_custom_event.capabilities]
+publishable = true
+
+[metaobjects.app.pixelpixel_custom_event.fields.event_name]
+name = "Event Name"
+type = "single_line_text_field"
+required = true
+
+[metaobjects.app.pixelpixel_custom_event.fields.trigger_type]
+name = "Trigger Type"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_custom_event.fields.css_selector]
+name = "CSS Selector"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_custom_event.fields.url_pattern]
+name = "URL Pattern"
+type = "single_line_text_field"
+
+[metaobjects.app.pixelpixel_custom_event.fields.scroll_percentage]
+name = "Scroll Percentage"
+type = "number_integer"
+
+[metaobjects.app.pixelpixel_custom_event.fields.platforms]
+name = "Platforms"
+type = "json"
+
+[metaobjects.app.pixelpixel_custom_event.fields.enabled]
+name = "Enabled"
+type = "boolean"

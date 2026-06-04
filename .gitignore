@@ -30,3 +30,11 @@ database.sqlite
 .react-router/
 .vercel
 .env*.local
+
+# Personal interview prep / WIP notes (not for public repo)
+PIXELPIXEL_RESUME_AND_INTERVIEW.md
+PIXELPIXEL_TODO_AND_INTERVIEW.md
+*_INTERVIEW.md
+*_WIP.md
+STATUS.md
+PLAN.md

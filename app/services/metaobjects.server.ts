@@ -1,264 +1,98 @@
+/**
+ * Metaobjects Service
+ *
+ * Handles CRUD operations for app-owned metaobjects.
+ * Metaobject DEFINITIONS are created via shopify.app.toml (not runtime).
+ * This service only manages metaobject INSTANCES.
+ */
+
 // Type for the admin GraphQL client
 type AdminGraphQL = {
   graphql: (query: string, options?: { variables?: Record<string, unknown> }) => Promise<Response>;
 };
 
-// Metaobject Definition Types
-export const METAOBJECT_DEFINITIONS = {
+// Metaobject type constants (must match shopify.app.toml)
+export const METAOBJECT_TYPES = {
   CONFIG: "$app:pixelpixel_config",
   CONSENT: "$app:pixelpixel_consent",
   CUSTOM_EVENT: "$app:pixelpixel_custom_event",
 } as const;
 
-// Config Metaobject Fields
+// ═══════════════════════════════════════════════════════════════
+// TYPE DEFINITIONS
+// ═══════════════════════════════════════════════════════════════
+
 export interface PixelPixelConfig {
   ga4_measurement_id?: string;
   ga4_api_secret?: string;
+  ga4_enabled: boolean;
+  ga4_events?: string;
   meta_pixel_id?: string;
   meta_access_token?: string;
+  meta_enabled: boolean;
+  meta_events?: string;
   tiktok_pixel_id?: string;
   tiktok_access_token?: string;
+  tiktok_enabled: boolean;
+  tiktok_events?: string;
   pinterest_tag_id?: string;
   pinterest_access_token?: string;
-  bing_uet_tag_id?: string;
-  gtm_container_id?: string;
-  ga4_enabled: boolean;
-  meta_enabled: boolean;
-  tiktok_enabled: boolean;
   pinterest_enabled: boolean;
+  pinterest_events?: string;
+  bing_uet_tag_id?: string;
   bing_enabled: boolean;
+  bing_events?: string;
+  gtm_container_id?: string;
   gtm_enabled: boolean;
   server_side_enabled: boolean;
 }
 
-// Consent Metaobject Fields
 export interface PixelPixelConsent {
   banner_enabled: boolean;
-  banner_position: "bottom" | "top" | "bottom-left" | "bottom-right";
-  banner_style: "bar" | "modal" | "popup";
+  banner_position: string;
+  banner_style: string;
   banner_text: string;
   accept_button_text: string;
   decline_button_text: string;
-  preferences_button_text: string;
   privacy_policy_url?: string;
-  geo_targeting: "global" | "eu_only" | "california" | "eu_california";
-  default_consent: "granted" | "denied";
-  show_preferences: boolean;
+  geo_targeting: string;
+  default_consent: string;
+  show_preferences?: boolean;
 }
 
-// Custom Event Metaobject Fields
 export interface PixelPixelCustomEvent {
+  id?: string;
   event_name: string;
   trigger_type: "click" | "page_view" | "form_submit" | "scroll_depth";
   css_selector?: string;
   url_pattern?: string;
   scroll_percentage?: number;
-  platforms: string[]; // ["ga4", "meta", "tiktok"]
-  event_params?: Record<string, string>;
+  platforms: string[];
   enabled: boolean;
 }
 
-// GraphQL Mutations for creating metaobject definitions
-const CREATE_CONFIG_DEFINITION = `#graphql
-  mutation CreateConfigDefinition {
-    metaobjectDefinitionCreate(definition: {
-      type: "$app:pixelpixel_config"
-      name: "PixelPixel Config"
-      description: "Platform credentials and tracking configuration"
-      access: {
-        admin: MERCHANT_READ_WRITE
-        storefront: NONE
-      }
-      capabilities: {
-        publishable: { enabled: false }
-      }
-      fieldDefinitions: [
-        { key: "ga4_measurement_id", name: "GA4 Measurement ID", type: "single_line_text_field" }
-        { key: "ga4_api_secret", name: "GA4 API Secret", type: "single_line_text_field" }
-        { key: "meta_pixel_id", name: "Meta Pixel ID", type: "single_line_text_field" }
-        { key: "meta_access_token", name: "Meta Access Token", type: "single_line_text_field" }
-        { key: "tiktok_pixel_id", name: "TikTok Pixel ID", type: "single_line_text_field" }
-        { key: "tiktok_access_token", name: "TikTok Access Token", type: "single_line_text_field" }
-        { key: "pinterest_tag_id", name: "Pinterest Tag ID", type: "single_line_text_field" }
-        { key: "pinterest_access_token", name: "Pinterest Access Token", type: "single_line_text_field" }
-        { key: "bing_uet_tag_id", name: "Bing UET Tag ID", type: "single_line_text_field" }
-        { key: "gtm_container_id", name: "GTM Container ID", type: "single_line_text_field" }
-        { key: "ga4_enabled", name: "GA4 Enabled", type: "boolean" }
-        { key: "meta_enabled", name: "Meta Enabled", type: "boolean" }
-        { key: "tiktok_enabled", name: "TikTok Enabled", type: "boolean" }
-        { key: "pinterest_enabled", name: "Pinterest Enabled", type: "boolean" }
-        { key: "bing_enabled", name: "Bing Enabled", type: "boolean" }
-        { key: "gtm_enabled", name: "GTM Enabled", type: "boolean" }
-        { key: "server_side_enabled", name: "Server-Side Enabled", type: "boolean" }
-      ]
-    }) {
-      metaobjectDefinition {
-        id
-        type
-      }
-      userErrors {
-        field
-        message
-      }
-    }
-  }
-`;
+// ═══════════════════════════════════════════════════════════════
+// CONFIG OPERATIONS
+// ═══════════════════════════════════════════════════════════════
 
-const CREATE_CONSENT_DEFINITION = `#graphql
-  mutation CreateConsentDefinition {
-    metaobjectDefinitionCreate(definition: {
-      type: "$app:pixelpixel_consent"
-      name: "PixelPixel Consent"
-      description: "Consent banner configuration"
-      access: {
-        admin: MERCHANT_READ_WRITE
-        storefront: PUBLIC_READ
-      }
-      capabilities: {
-        publishable: { enabled: true }
-      }
-      fieldDefinitions: [
-        { key: "banner_enabled", name: "Banner Enabled", type: "boolean" }
-        { key: "banner_position", name: "Banner Position", type: "single_line_text_field" }
-        { key: "banner_style", name: "Banner Style", type: "single_line_text_field" }
-        { key: "banner_text", name: "Banner Text", type: "multi_line_text_field" }
-        { key: "accept_button_text", name: "Accept Button Text", type: "single_line_text_field" }
-        { key: "decline_button_text", name: "Decline Button Text", type: "single_line_text_field" }
-        { key: "preferences_button_text", name: "Preferences Button Text", type: "single_line_text_field" }
-        { key: "privacy_policy_url", name: "Privacy Policy URL", type: "url" }
-        { key: "geo_targeting", name: "Geo Targeting", type: "single_line_text_field" }
-        { key: "default_consent", name: "Default Consent", type: "single_line_text_field" }
-        { key: "show_preferences", name: "Show Preferences", type: "boolean" }
-      ]
-    }) {
-      metaobjectDefinition {
-        id
-        type
-      }
-      userErrors {
-        field
-        message
-      }
-    }
-  }
-`;
+const DEFAULT_CONFIG: PixelPixelConfig = {
+  ga4_enabled: false,
+  meta_enabled: false,
+  tiktok_enabled: false,
+  pinterest_enabled: false,
+  bing_enabled: false,
+  gtm_enabled: false,
+  server_side_enabled: false,
+};
 
-const CREATE_CUSTOM_EVENT_DEFINITION = `#graphql
-  mutation CreateCustomEventDefinition {
-    metaobjectDefinitionCreate(definition: {
-      type: "$app:pixelpixel_custom_event"
-      name: "PixelPixel Custom Event"
-      description: "Custom event definitions for tracking"
-      access: {
-        admin: MERCHANT_READ_WRITE
-        storefront: PUBLIC_READ
-      }
-      capabilities: {
-        publishable: { enabled: true }
-      }
-      fieldDefinitions: [
-        { key: "event_name", name: "Event Name", type: "single_line_text_field", validations: [{ name: "min", value: "1" }] }
-        { key: "trigger_type", name: "Trigger Type", type: "single_line_text_field" }
-        { key: "css_selector", name: "CSS Selector", type: "single_line_text_field" }
-        { key: "url_pattern", name: "URL Pattern", type: "single_line_text_field" }
-        { key: "scroll_percentage", name: "Scroll Percentage", type: "number_integer" }
-        { key: "platforms", name: "Platforms", type: "json" }
-        { key: "event_params", name: "Event Parameters", type: "json" }
-        { key: "enabled", name: "Enabled", type: "boolean" }
-      ]
-    }) {
-      metaobjectDefinition {
-        id
-        type
-      }
-      userErrors {
-        field
-        message
-      }
-    }
-  }
-`;
-
-// Create all metaobject definitions on app install
-export async function createMetaobjectDefinitions(admin: AdminGraphQL) {
-  const results = {
-    config: null as { id: string; type: string } | null,
-    consent: null as { id: string; type: string } | null,
-    customEvent: null as { id: string; type: string } | null,
-    errors: [] as string[],
-  };
-
-  // Create config definition
-  try {
-    const configResponse = await admin.graphql(CREATE_CONFIG_DEFINITION);
-    const configData = await configResponse.json();
-    if (configData.data?.metaobjectDefinitionCreate?.userErrors?.length > 0) {
-      const errors = configData.data.metaobjectDefinitionCreate.userErrors;
-      // Ignore "already exists" errors
-      const realErrors = errors.filter((e: { message: string }) => !e.message.includes("already exists"));
-      if (realErrors.length > 0) {
-        results.errors.push(...realErrors.map((e: { message: string }) => `Config: ${e.message}`));
-      }
-    } else if (configData.data?.metaobjectDefinitionCreate?.metaobjectDefinition) {
-      results.config = configData.data.metaobjectDefinitionCreate.metaobjectDefinition;
-    }
-  } catch (error) {
-    results.errors.push(`Config: ${error instanceof Error ? error.message : "Unknown error"}`);
-  }
-
-  // Create consent definition
-  try {
-    const consentResponse = await admin.graphql(CREATE_CONSENT_DEFINITION);
-    const consentData = await consentResponse.json();
-    if (consentData.data?.metaobjectDefinitionCreate?.userErrors?.length > 0) {
-      const errors = consentData.data.metaobjectDefinitionCreate.userErrors;
-      const realErrors = errors.filter((e: { message: string }) => !e.message.includes("already exists"));
-      if (realErrors.length > 0) {
-        results.errors.push(...realErrors.map((e: { message: string }) => `Consent: ${e.message}`));
-      }
-    } else if (consentData.data?.metaobjectDefinitionCreate?.metaobjectDefinition) {
-      results.consent = consentData.data.metaobjectDefinitionCreate.metaobjectDefinition;
-    }
-  } catch (error) {
-    results.errors.push(`Consent: ${error instanceof Error ? error.message : "Unknown error"}`);
-  }
-
-  // Create custom event definition
-  try {
-    const eventResponse = await admin.graphql(CREATE_CUSTOM_EVENT_DEFINITION);
-    const eventData = await eventResponse.json();
-    if (eventData.data?.metaobjectDefinitionCreate?.userErrors?.length > 0) {
-      const errors = eventData.data.metaobjectDefinitionCreate.userErrors;
-      const realErrors = errors.filter((e: { message: string }) => !e.message.includes("already exists"));
-      if (realErrors.length > 0) {
-        results.errors.push(...realErrors.map((e: { message: string }) => `CustomEvent: ${e.message}`));
-      }
-    } else if (eventData.data?.metaobjectDefinitionCreate?.metaobjectDefinition) {
-      results.customEvent = eventData.data.metaobjectDefinitionCreate.metaobjectDefinition;
-    }
-  } catch (error) {
-    results.errors.push(`CustomEvent: ${error instanceof Error ? error.message : "Unknown error"}`);
-  }
-
-  return results;
-}
-
-// Get or create config metaobject for a shop
+/**
+ * Get the config metaobject, creating one if it doesn't exist
+ */
 export async function getOrCreateConfig(admin: AdminGraphQL): Promise<PixelPixelConfig> {
-  const defaultConfig: PixelPixelConfig = {
-    ga4_enabled: false,
-    meta_enabled: false,
-    tiktok_enabled: false,
-    pinterest_enabled: false,
-    bing_enabled: false,
-    gtm_enabled: false,
-    server_side_enabled: false,
-  };
-
-  // Query existing config
+  // Try to get existing config
   const queryResponse = await admin.graphql(`#graphql
     query GetConfig {
-      metaobjects(type: "$app:pixelpixel_config", first: 1) {
+      metaobjects(type: "${METAOBJECT_TYPES.CONFIG}", first: 1) {
         nodes {
           id
           fields {
@@ -271,13 +105,15 @@ export async function getOrCreateConfig(admin: AdminGraphQL): Promise<PixelPixel
   `);
 
   const queryData = await queryResponse.json();
-  const existingConfig = queryData.data?.metaobjects?.nodes?.[0];
+  const existing = queryData.data?.metaobjects?.nodes?.[0];
 
-  if (existingConfig) {
-    return parseConfigFields(existingConfig.fields);
+  if (existing) {
+    return parseConfigFields(existing.fields);
   }
 
-  // Create new config
+  // Create new config with defaults
+  console.log("[Metaobjects] Creating new config instance...");
+
   const createResponse = await admin.graphql(`#graphql
     mutation CreateConfig($metaobject: MetaobjectCreateInput!) {
       metaobjectCreate(metaobject: $metaobject) {
@@ -297,7 +133,7 @@ export async function getOrCreateConfig(admin: AdminGraphQL): Promise<PixelPixel
   `, {
     variables: {
       metaobject: {
-        type: METAOBJECT_DEFINITIONS.CONFIG,
+        type: METAOBJECT_TYPES.CONFIG,
         fields: [
           { key: "ga4_enabled", value: "false" },
           { key: "meta_enabled", value: "false" },
@@ -312,22 +148,30 @@ export async function getOrCreateConfig(admin: AdminGraphQL): Promise<PixelPixel
   });
 
   const createData = await createResponse.json();
+
+  if (createData.data?.metaobjectCreate?.userErrors?.length > 0) {
+    console.error("[Metaobjects] Error creating config:", createData.data.metaobjectCreate.userErrors);
+    return DEFAULT_CONFIG;
+  }
+
   if (createData.data?.metaobjectCreate?.metaobject) {
     return parseConfigFields(createData.data.metaobjectCreate.metaobject.fields);
   }
 
-  return defaultConfig;
+  return DEFAULT_CONFIG;
 }
 
-// Update config metaobject
+/**
+ * Update config metaobject
+ */
 export async function updateConfig(
   admin: AdminGraphQL,
   config: Partial<PixelPixelConfig>
 ): Promise<{ success: boolean; errors: string[] }> {
-  // First get the existing config ID
+  // Get existing config ID
   const queryResponse = await admin.graphql(`#graphql
     query GetConfigId {
-      metaobjects(type: "$app:pixelpixel_config", first: 1) {
+      metaobjects(type: "${METAOBJECT_TYPES.CONFIG}", first: 1) {
         nodes {
           id
         }
@@ -336,19 +180,40 @@ export async function updateConfig(
   `);
 
   const queryData = await queryResponse.json();
-  const configId = queryData.data?.metaobjects?.nodes?.[0]?.id;
+  let configId = queryData.data?.metaobjects?.nodes?.[0]?.id;
 
+  // If no config exists, create one first
   if (!configId) {
-    return { success: false, errors: ["Config not found. Please reinstall the app."] };
+    console.log("[Metaobjects] Config not found, creating...");
+    await getOrCreateConfig(admin);
+
+    // Re-fetch ID
+    const retryResponse = await admin.graphql(`#graphql
+      query GetConfigId {
+        metaobjects(type: "${METAOBJECT_TYPES.CONFIG}", first: 1) {
+          nodes {
+            id
+          }
+        }
+      }
+    `);
+    const retryData = await retryResponse.json();
+    configId = retryData.data?.metaobjects?.nodes?.[0]?.id;
+
+    if (!configId) {
+      return { success: false, errors: ["Failed to create config. Please try again."] };
+    }
   }
 
+  // Build fields array
   const fields = Object.entries(config)
     .filter(([_, value]) => value !== undefined)
     .map(([key, value]) => ({
       key,
-      value: typeof value === "boolean" ? String(value) : value,
+      value: typeof value === "boolean" ? String(value) : String(value ?? ""),
     }));
 
+  // Update
   const updateResponse = await admin.graphql(`#graphql
     mutation UpdateConfig($id: ID!, $metaobject: MetaobjectUpdateInput!) {
       metaobjectUpdate(id: $id, metaobject: $metaobject) {
@@ -371,30 +236,35 @@ export async function updateConfig(
   const updateData = await updateResponse.json();
   const errors = updateData.data?.metaobjectUpdate?.userErrors || [];
 
+  if (errors.length > 0) {
+    console.error("[Metaobjects] Update errors:", errors);
+  }
+
   return {
     success: errors.length === 0,
     errors: errors.map((e: { message: string }) => e.message),
   };
 }
 
-// Get or create consent settings
-export async function getOrCreateConsent(admin: AdminGraphQL): Promise<PixelPixelConsent> {
-  const defaultConsent: PixelPixelConsent = {
-    banner_enabled: false,
-    banner_position: "bottom",
-    banner_style: "bar",
-    banner_text: "We use cookies to enhance your experience. By continuing to visit this site you agree to our use of cookies.",
-    accept_button_text: "Accept",
-    decline_button_text: "Decline",
-    preferences_button_text: "Preferences",
-    geo_targeting: "global",
-    default_consent: "denied",
-    show_preferences: true,
-  };
+// ═══════════════════════════════════════════════════════════════
+// CONSENT OPERATIONS
+// ═══════════════════════════════════════════════════════════════
 
+const DEFAULT_CONSENT: PixelPixelConsent = {
+  banner_enabled: false,
+  banner_position: "bottom",
+  banner_style: "bar",
+  banner_text: "We use cookies to enhance your experience. By continuing to visit this site you agree to our use of cookies.",
+  accept_button_text: "Accept",
+  decline_button_text: "Decline",
+  geo_targeting: "global",
+  default_consent: "denied",
+};
+
+export async function getOrCreateConsent(admin: AdminGraphQL): Promise<PixelPixelConsent> {
   const queryResponse = await admin.graphql(`#graphql
     query GetConsent {
-      metaobjects(type: "$app:pixelpixel_consent", first: 1) {
+      metaobjects(type: "${METAOBJECT_TYPES.CONSENT}", first: 1) {
         nodes {
           id
           fields {
@@ -407,10 +277,10 @@ export async function getOrCreateConsent(admin: AdminGraphQL): Promise<PixelPixe
   `);
 
   const queryData = await queryResponse.json();
-  const existingConsent = queryData.data?.metaobjects?.nodes?.[0];
+  const existing = queryData.data?.metaobjects?.nodes?.[0];
 
-  if (existingConsent) {
-    return parseConsentFields(existingConsent.fields);
+  if (existing) {
+    return parseConsentFields(existing.fields);
   }
 
   // Create new consent config
@@ -433,36 +303,109 @@ export async function getOrCreateConsent(admin: AdminGraphQL): Promise<PixelPixe
   `, {
     variables: {
       metaobject: {
-        type: METAOBJECT_DEFINITIONS.CONSENT,
+        type: METAOBJECT_TYPES.CONSENT,
         fields: [
           { key: "banner_enabled", value: "false" },
-          { key: "banner_position", value: defaultConsent.banner_position },
-          { key: "banner_style", value: defaultConsent.banner_style },
-          { key: "banner_text", value: defaultConsent.banner_text },
-          { key: "accept_button_text", value: defaultConsent.accept_button_text },
-          { key: "decline_button_text", value: defaultConsent.decline_button_text },
-          { key: "preferences_button_text", value: defaultConsent.preferences_button_text },
-          { key: "geo_targeting", value: defaultConsent.geo_targeting },
-          { key: "default_consent", value: defaultConsent.default_consent },
-          { key: "show_preferences", value: "true" },
+          { key: "banner_position", value: DEFAULT_CONSENT.banner_position },
+          { key: "banner_style", value: DEFAULT_CONSENT.banner_style },
+          { key: "banner_text", value: DEFAULT_CONSENT.banner_text },
+          { key: "accept_button_text", value: DEFAULT_CONSENT.accept_button_text },
+          { key: "decline_button_text", value: DEFAULT_CONSENT.decline_button_text },
+          { key: "geo_targeting", value: DEFAULT_CONSENT.geo_targeting },
+          { key: "default_consent", value: DEFAULT_CONSENT.default_consent },
         ],
       },
     },
   });
 
   const createData = await createResponse.json();
+
   if (createData.data?.metaobjectCreate?.metaobject) {
     return parseConsentFields(createData.data.metaobjectCreate.metaobject.fields);
   }
 
-  return defaultConsent;
+  return DEFAULT_CONSENT;
 }
 
-// Get custom events for a shop
+export async function updateConsent(
+  admin: AdminGraphQL,
+  consent: Partial<PixelPixelConsent>
+): Promise<{ success: boolean; errors: string[] }> {
+  const queryResponse = await admin.graphql(`#graphql
+    query GetConsentId {
+      metaobjects(type: "${METAOBJECT_TYPES.CONSENT}", first: 1) {
+        nodes {
+          id
+        }
+      }
+    }
+  `);
+
+  const queryData = await queryResponse.json();
+  let consentId = queryData.data?.metaobjects?.nodes?.[0]?.id;
+
+  if (!consentId) {
+    await getOrCreateConsent(admin);
+    const retryResponse = await admin.graphql(`#graphql
+      query GetConsentId {
+        metaobjects(type: "${METAOBJECT_TYPES.CONSENT}", first: 1) {
+          nodes {
+            id
+          }
+        }
+      }
+    `);
+    const retryData = await retryResponse.json();
+    consentId = retryData.data?.metaobjects?.nodes?.[0]?.id;
+
+    if (!consentId) {
+      return { success: false, errors: ["Failed to create consent config."] };
+    }
+  }
+
+  const fields = Object.entries(consent)
+    .filter(([_, value]) => value !== undefined)
+    .map(([key, value]) => ({
+      key,
+      value: typeof value === "boolean" ? String(value) : String(value ?? ""),
+    }));
+
+  const updateResponse = await admin.graphql(`#graphql
+    mutation UpdateConsent($id: ID!, $metaobject: MetaobjectUpdateInput!) {
+      metaobjectUpdate(id: $id, metaobject: $metaobject) {
+        metaobject {
+          id
+        }
+        userErrors {
+          field
+          message
+        }
+      }
+    }
+  `, {
+    variables: {
+      id: consentId,
+      metaobject: { fields },
+    },
+  });
+
+  const updateData = await updateResponse.json();
+  const errors = updateData.data?.metaobjectUpdate?.userErrors || [];
+
+  return {
+    success: errors.length === 0,
+    errors: errors.map((e: { message: string }) => e.message),
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CUSTOM EVENTS OPERATIONS
+// ═══════════════════════════════════════════════════════════════
+
 export async function getCustomEvents(admin: AdminGraphQL): Promise<PixelPixelCustomEvent[]> {
   const queryResponse = await admin.graphql(`#graphql
     query GetCustomEvents {
-      metaobjects(type: "$app:pixelpixel_custom_event", first: 100) {
+      metaobjects(type: "${METAOBJECT_TYPES.CUSTOM_EVENT}", first: 100) {
         nodes {
           id
           fields {
@@ -477,82 +420,184 @@ export async function getCustomEvents(admin: AdminGraphQL): Promise<PixelPixelCu
   const queryData = await queryResponse.json();
   const events = queryData.data?.metaobjects?.nodes || [];
 
-  return events.map((event: { fields: Array<{ key: string; value: string }> }) =>
-    parseCustomEventFields(event.fields)
-  );
+  return events.map((event: { id: string; fields: Array<{ key: string; value: string }> }) => ({
+    id: event.id,
+    ...parseCustomEventFields(event.fields),
+  }));
 }
 
-// Helper functions to parse metaobject fields
-function parseConfigFields(fields: Array<{ key: string; value: string }>): PixelPixelConfig {
-  const config: PixelPixelConfig = {
-    ga4_enabled: false,
-    meta_enabled: false,
-    tiktok_enabled: false,
-    pinterest_enabled: false,
-    bing_enabled: false,
-    gtm_enabled: false,
-    server_side_enabled: false,
+export async function createCustomEvent(
+  admin: AdminGraphQL,
+  event: Omit<PixelPixelCustomEvent, "id">
+): Promise<{ success: boolean; errors: string[]; id?: string }> {
+  const createResponse = await admin.graphql(`#graphql
+    mutation CreateCustomEvent($metaobject: MetaobjectCreateInput!) {
+      metaobjectCreate(metaobject: $metaobject) {
+        metaobject {
+          id
+        }
+        userErrors {
+          field
+          message
+        }
+      }
+    }
+  `, {
+    variables: {
+      metaobject: {
+        type: METAOBJECT_TYPES.CUSTOM_EVENT,
+        fields: [
+          { key: "event_name", value: event.event_name },
+          { key: "trigger_type", value: event.trigger_type },
+          { key: "css_selector", value: event.css_selector || "" },
+          { key: "url_pattern", value: event.url_pattern || "" },
+          { key: "scroll_percentage", value: event.scroll_percentage?.toString() || "" },
+          { key: "platforms", value: JSON.stringify(event.platforms) },
+          { key: "enabled", value: String(event.enabled) },
+        ],
+      },
+    },
+  });
+
+  const createData = await createResponse.json();
+  const errors = createData.data?.metaobjectCreate?.userErrors || [];
+
+  return {
+    success: errors.length === 0,
+    errors: errors.map((e: { message: string }) => e.message),
+    id: createData.data?.metaobjectCreate?.metaobject?.id,
   };
+}
+
+export async function updateCustomEvent(
+  admin: AdminGraphQL,
+  id: string,
+  event: Partial<PixelPixelCustomEvent>
+): Promise<{ success: boolean; errors: string[] }> {
+  const fields: Array<{ key: string; value: string }> = [];
+
+  if (event.event_name !== undefined) fields.push({ key: "event_name", value: event.event_name });
+  if (event.trigger_type !== undefined) fields.push({ key: "trigger_type", value: event.trigger_type });
+  if (event.css_selector !== undefined) fields.push({ key: "css_selector", value: event.css_selector });
+  if (event.url_pattern !== undefined) fields.push({ key: "url_pattern", value: event.url_pattern });
+  if (event.scroll_percentage !== undefined) fields.push({ key: "scroll_percentage", value: event.scroll_percentage.toString() });
+  if (event.platforms !== undefined) fields.push({ key: "platforms", value: JSON.stringify(event.platforms) });
+  if (event.enabled !== undefined) fields.push({ key: "enabled", value: String(event.enabled) });
+
+  const updateResponse = await admin.graphql(`#graphql
+    mutation UpdateCustomEvent($id: ID!, $metaobject: MetaobjectUpdateInput!) {
+      metaobjectUpdate(id: $id, metaobject: $metaobject) {
+        metaobject {
+          id
+        }
+        userErrors {
+          field
+          message
+        }
+      }
+    }
+  `, {
+    variables: {
+      id,
+      metaobject: { fields },
+    },
+  });
+
+  const updateData = await updateResponse.json();
+  const errors = updateData.data?.metaobjectUpdate?.userErrors || [];
+
+  return {
+    success: errors.length === 0,
+    errors: errors.map((e: { message: string }) => e.message),
+  };
+}
+
+export async function deleteCustomEvent(
+  admin: AdminGraphQL,
+  id: string
+): Promise<{ success: boolean; errors: string[] }> {
+  const deleteResponse = await admin.graphql(`#graphql
+    mutation DeleteCustomEvent($id: ID!) {
+      metaobjectDelete(id: $id) {
+        deletedId
+        userErrors {
+          field
+          message
+        }
+      }
+    }
+  `, {
+    variables: { id },
+  });
+
+  const deleteData = await deleteResponse.json();
+  const errors = deleteData.data?.metaobjectDelete?.userErrors || [];
+
+  return {
+    success: errors.length === 0,
+    errors: errors.map((e: { message: string }) => e.message),
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FIELD PARSERS
+// ═══════════════════════════════════════════════════════════════
+
+function parseConfigFields(fields: Array<{ key: string; value: string }>): PixelPixelConfig {
+  const config: Record<string, unknown> = { ...DEFAULT_CONFIG };
+
   for (const field of fields) {
     if (field.key.endsWith("_enabled")) {
-      (config as unknown as Record<string, unknown>)[field.key] = field.value === "true";
+      config[field.key] = field.value === "true";
     } else {
-      (config as unknown as Record<string, unknown>)[field.key] = field.value;
+      config[field.key] = field.value || undefined;
     }
   }
-  return config;
+
+  return config as unknown as PixelPixelConfig;
 }
 
 function parseConsentFields(fields: Array<{ key: string; value: string }>): PixelPixelConsent {
-  const consent: PixelPixelConsent = {
-    banner_enabled: false,
-    banner_position: "bottom",
-    banner_style: "bar",
-    banner_text: "We use cookies to enhance your experience.",
-    accept_button_text: "Accept",
-    decline_button_text: "Decline",
-    preferences_button_text: "Preferences",
-    geo_targeting: "global",
-    default_consent: "denied",
-    show_preferences: true,
-  };
+  const consent: Record<string, unknown> = { ...DEFAULT_CONSENT };
+  const defaultValues: Record<string, unknown> = { ...DEFAULT_CONSENT };
+
   for (const field of fields) {
     if (field.key === "banner_enabled" || field.key === "show_preferences") {
-      (consent as unknown as Record<string, unknown>)[field.key] = field.value === "true";
+      consent[field.key] = field.value === "true";
     } else {
-      (consent as unknown as Record<string, unknown>)[field.key] = field.value;
+      consent[field.key] = field.value || defaultValues[field.key];
     }
   }
-  return consent;
+
+  return consent as unknown as PixelPixelConsent;
 }
 
-function parseCustomEventFields(fields: Array<{ key: string; value: string }>): PixelPixelCustomEvent {
-  const event: PixelPixelCustomEvent = {
+function parseCustomEventFields(fields: Array<{ key: string; value: string }>): Omit<PixelPixelCustomEvent, "id"> {
+  const event: Omit<PixelPixelCustomEvent, "id"> = {
     event_name: "",
     trigger_type: "click",
     platforms: [],
     enabled: false,
   };
+
   for (const field of fields) {
     if (field.key === "enabled") {
       event.enabled = field.value === "true";
     } else if (field.key === "platforms") {
       try {
-        event.platforms = JSON.parse(field.value);
+        event.platforms = JSON.parse(field.value || "[]");
       } catch {
         event.platforms = [];
       }
-    } else if (field.key === "event_params") {
-      try {
-        event.event_params = JSON.parse(field.value);
-      } catch {
-        event.event_params = {};
-      }
     } else if (field.key === "scroll_percentage") {
-      event.scroll_percentage = parseInt(field.value, 10) || undefined;
+      const parsed = parseInt(field.value, 10);
+      event.scroll_percentage = isNaN(parsed) ? undefined : parsed;
+    } else if (field.key === "trigger_type") {
+      event.trigger_type = field.value as PixelPixelCustomEvent["trigger_type"];
     } else {
-      (event as unknown as Record<string, unknown>)[field.key] = field.value;
+      (event as Record<string, unknown>)[field.key] = field.value || undefined;
     }
   }
+
   return event;
 }

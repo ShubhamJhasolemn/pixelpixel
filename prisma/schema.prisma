@@ -1,34 +1,257 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// PixelPixel Database Schema
+// Using Neon PostgreSQL
 
 generator client {
   provider = "prisma-client-js"
 }
 
-// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
-// enough when changing adapters.
-// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
+// ═══════════════════════════════════════════════════════════════
+// SESSION — Shopify app OAuth sessions (managed by Shopify SDK)
+// ═══════════════════════════════════════════════════════════════
 model Session {
-  id            String    @id
-  shop          String
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?
-  expires       DateTime?
-  accessToken   String
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?
   refreshTokenExpires DateTime?
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SHOPS — Merchant registry
+// One row per installed merchant. Created on app install.
+// ═══════════════════════════════════════════════════════════════
+model Shop {
+  id              String    @id @default(uuid())
+  shopDomain      String    @unique @map("shop_domain")
+  shopName        String?   @map("shop_name")
+  shopifyShopId   BigInt?   @map("shopify_shop_id")
+  scopes          String?
+  planName        String?   @map("plan_name")
+  timezone        String    @default("UTC")
+  currency        String    @default("USD")
+  appEmbedActive  Boolean   @default(false) @map("app_embed_active")
+  installedAt     DateTime  @default(now()) @map("installed_at")
+  uninstalledAt   DateTime? @map("uninstalled_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  trackedEvents       TrackedEvent[]
+  validationSnapshots ValidationSnapshot[]
+  attributionDaily    AttributionDaily[]
+  migrationLogs       MigrationLog[]
+  alertLogs           AlertLog[]
+
+  @@map("shops")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TRACKED EVENTS — Every event we fire or receive
+// High-volume table for event logging and validation
+// ═══════════════════════════════════════════════════════════════
+model TrackedEvent {
+  id              String   @id @default(uuid())
+  shopId          String   @map("shop_id")
+  eventName       String   @map("event_name")
+  eventId         String   @map("event_id") // Dedup key
+  orderId         String?  @map("order_id")
+  source          EventSource
+  firedAt         DateTime @map("fired_at")
+
+  // Platform delivery status: {"ga4": 204, "meta": 200}
+  platformsSent   Json?    @map("platforms_sent") @db.JsonB
+
+  // Attribution data
+  utmSource       String?  @map("utm_source")
+  utmMedium       String?  @map("utm_medium")
+  utmCampaign     String?  @map("utm_campaign")
+  utmTerm         String?  @map("utm_term")
+  utmContent      String?  @map("utm_content")
+  referrer        String?
+
+  // Event value
+  value           Decimal? @db.Decimal(12, 2)
+  currency        String?
+
+  // Session / identity
+  clientId        String?  @map("client_id")
+  sessionId       String?  @map("session_id")
+  customerId      String?  @map("customer_id") // Hashed
+
+  // Consent state
+  consentAnalytics  Boolean? @map("consent_analytics")
+  consentMarketing  Boolean? @map("consent_marketing")
+
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  shop            Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, firedAt(sort: Desc)], name: "idx_events_shop_time")
+  @@index([eventId], name: "idx_events_dedup")
+  @@index([shopId, orderId], name: "idx_events_order")
+  @@map("tracked_events")
+}
+
+enum EventSource {
+  client
+  server
+}
+
+// ═══════════════════════════════════════════════════════════════
+// VALIDATION SNAPSHOTS — Periodic health check results
+// One row per shop per validation run (every 6 hours)
+// ═══════════════════════════════════════════════════════════════
+model ValidationSnapshot {
+  id              String   @id @default(uuid())
+  shopId          String   @map("shop_id")
+  snapshotAt      DateTime @default(now()) @map("snapshot_at")
+  periodStart     DateTime @map("period_start")
+  periodEnd       DateTime @map("period_end")
+
+  // Counts
+  shopifyOrders   Int      @default(0) @map("shopify_orders")
+  trackedOrders   Int      @default(0) @map("tracked_orders")
+  clientTracked   Int      @default(0) @map("client_tracked")
+  serverTracked   Int      @default(0) @map("server_tracked")
+  bothTracked     Int      @default(0) @map("both_tracked")
+
+  // Computed
+  matchRate       Decimal  @db.Decimal(5, 2) @map("match_rate")
+
+  // Details (JSON)
+  missingOrders   Json?    @map("missing_orders") @db.JsonB
+  duplicateEvents Json?    @map("duplicate_events") @db.JsonB
+  perPlatform     Json?    @map("per_platform") @db.JsonB
+
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  shop            Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, snapshotAt(sort: Desc)], name: "idx_validation_shop_time")
+  @@map("validation_snapshots")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ATTRIBUTION DAILY — Aggregated channel performance per day
+// Pre-aggregated by daily cron job
+// ═══════════════════════════════════════════════════════════════
+model AttributionDaily {
+  id              String           @id @default(uuid())
+  shopId          String           @map("shop_id")
+  date            DateTime         @db.Date
+  model           AttributionModel @default(last_click)
+
+  // Channel breakdown
+  channel         String
+  utmSource       String?          @map("utm_source")
+  utmMedium       String?          @map("utm_medium")
+  utmCampaign     String?          @map("utm_campaign")
+
+  // Metrics
+  sessions        Int              @default(0)
+  pageViews       Int              @default(0) @map("page_views")
+  addToCarts      Int              @default(0) @map("add_to_carts")
+  checkoutsStarted Int             @default(0) @map("checkouts_started")
+  conversions     Int              @default(0)
+  revenue         Decimal          @default(0) @db.Decimal(12, 2)
+  currency        String?
+
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  shop            Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, date, channel, utmSource, utmMedium, utmCampaign, model], name: "idx_attr_unique")
+  @@index([shopId, date(sort: Desc)], name: "idx_attr_shop_date")
+  @@index([shopId, channel, date(sort: Desc)], name: "idx_attr_channel")
+  @@map("attribution_daily")
+}
+
+enum AttributionModel {
+  last_click
+  first_click
+  linear
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MIGRATION LOG — Tracks migration from other tracking apps
+// ═══════════════════════════════════════════════════════════════
+model MigrationLog {
+  id              String          @id @default(uuid())
+  shopId          String          @map("shop_id")
+  migratedFrom    String          @map("migrated_from")
+  detectedConfig  Json?           @map("detected_config") @db.JsonB
+  importedConfig  Json?           @map("imported_config") @db.JsonB
+  verification    Json?           @db.JsonB
+  status          MigrationStatus @default(pending)
+  startedAt       DateTime        @default(now()) @map("started_at")
+  completedAt     DateTime?       @map("completed_at")
+
+  // Relations
+  shop            Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId], name: "idx_migration_shop")
+  @@map("migration_log")
+}
+
+enum MigrationStatus {
+  pending
+  importing
+  verifying
+  completed
+  failed
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ALERT LOG — Health alerts sent to merchants
+// ═══════════════════════════════════════════════════════════════
+model AlertLog {
+  id              String        @id @default(uuid())
+  shopId          String        @map("shop_id")
+  type            AlertType
+  severity        AlertSeverity @default(warning)
+  title           String
+  message         String
+  details         Json?         @db.JsonB
+  acknowledged    Boolean       @default(false)
+  acknowledgedAt  DateTime?     @map("acknowledged_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  shop            Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt(sort: Desc)], name: "idx_alerts_shop_time")
+  @@map("alert_log")
+}
+
+enum AlertType {
+  match_rate_drop
+  platform_error
+  tracking_broken
+  consent_issue
+  pixel_disabled
+}
+
+enum AlertSeverity {
+  info
+  warning
+  critical
 }
